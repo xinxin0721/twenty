@@ -29,7 +29,7 @@ export const mockedSpreadsheetOptions: SpreadsheetImportDialogOptions = {
   matchColumnsStepHook: async () => [],
   rowHook: () => ({ spreadsheet_key: 'rowHook' }),
   tableHook: () => [{ spreadsheet_key: 'tableHook' }],
-  onSubmit: async () => {},
+  onSubmit: async () => ({ batchResults: [] }),
   allowInvalidSubmit: false,
   customTheme: {},
   maxRecords: 10,

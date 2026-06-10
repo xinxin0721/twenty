@@ -1,5 +1,6 @@
 import { SpreadsheetImportTable } from '@/spreadsheet-import/components/SpreadsheetImportTable';
 import { StepNavigationButton } from '@/spreadsheet-import/components/StepNavigationButton';
+import { SPREADSHEET_IMPORT_CREATE_RECORDS_BATCH_SIZE } from '@/spreadsheet-import/constants/SpreadsheetImportCreateRecordsBatchSize';
 import { useHideStepBar } from '@/spreadsheet-import/hooks/useHideStepBar';
 import { useSpreadsheetImportInternal } from '@/spreadsheet-import/hooks/useSpreadsheetImportInternal';
 import { type SpreadsheetImportStep } from '@/spreadsheet-import/steps/types/SpreadsheetImportStep';
@@ -11,6 +12,7 @@ import {
 import { type SpreadsheetColumns } from '@/spreadsheet-import/types/SpreadsheetColumns';
 import { SpreadsheetColumnType } from '@/spreadsheet-import/types/SpreadsheetColumnType';
 import { addErrorsAndRunHooks } from '@/spreadsheet-import/utils/dataMutations';
+import { buildImportFinalResult } from '@/spreadsheet-import/utils/buildImportFinalResult';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
 import { styled } from '@linaria/react';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -257,8 +259,23 @@ export const ValidationStep = ({
     });
     hideStepBar();
 
-    await onSubmit(calculatedData, file);
-    onClose();
+    const submitResult = await onSubmit(calculatedData, file);
+
+    if (submitResult?.batchResults) {
+      const finalResult = buildImportFinalResult({
+        batchResults: submitResult.batchResults,
+        allStructuredRows: calculatedData.allStructuredRows,
+        batchSize: SPREADSHEET_IMPORT_CREATE_RECORDS_BATCH_SIZE,
+      });
+      setCurrentStepState({
+        type: SpreadsheetImportStepType.importResult,
+        result: finalResult,
+        importedColumns,
+        file,
+      });
+    } else {
+      onClose();
+    }
   };
   const onContinue = () => {
     const invalidData = data.find((value) => {

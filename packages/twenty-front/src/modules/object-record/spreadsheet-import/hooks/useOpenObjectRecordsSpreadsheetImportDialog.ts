@@ -10,7 +10,6 @@ import { SPREADSHEET_IMPORT_CREATE_RECORDS_BATCH_SIZE } from '@/spreadsheet-impo
 import { useOpenSpreadsheetImportDialog } from '@/spreadsheet-import/hooks/useOpenSpreadsheetImportDialog';
 import { spreadsheetImportCreatedRecordsProgressState } from '@/spreadsheet-import/states/spreadsheetImportCreatedRecordsProgressState';
 import { type SpreadsheetImportDialogOptions } from '@/spreadsheet-import/types';
-import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
 
 export const useOpenObjectRecordsSpreadsheetImportDialog = (
@@ -19,8 +18,6 @@ export const useOpenObjectRecordsSpreadsheetImportDialog = (
   const apolloCoreClient = useApolloCoreClient();
   const { openSpreadsheetImportDialog } = useOpenSpreadsheetImportDialog();
   const { buildSpreadsheetImportFields } = useBuildSpreadsheetImportFields();
-
-  const { enqueueErrorSnackBar } = useSnackBar();
 
   const { objectMetadataItem } = useObjectMetadataItem({
     objectNameSingular,
@@ -74,21 +71,21 @@ export const useOpenObjectRecordsSpreadsheetImportDialog = (
           return fieldMapping;
         });
 
-        try {
+        const { createdRecords, batchResults } =
           await batchCreateManyRecords({
             recordsToCreate: createInputs,
             upsert: true,
           });
+
+        if (createdRecords.length > 0) {
           await apolloCoreClient.refetchQueries({
             updateCache: (cache) => {
               cache.evict({ fieldName: objectMetadataItem.namePlural });
             },
           });
-        } catch (error: any) {
-          enqueueErrorSnackBar({
-            apolloError: error,
-          });
         }
+
+        return { batchResults };
       },
       spreadsheetImportFields,
       availableFieldMetadataItems: availableFieldMetadataItemsToImport,

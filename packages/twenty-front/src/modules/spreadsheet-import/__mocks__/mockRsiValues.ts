@@ -136,7 +136,7 @@ export const mockRsiValues = mockComponentBehaviourForTypes({
   ...defaultSpreadsheetImportProps,
   spreadsheetImportFields: fields,
   onSubmit: async () => {
-    return;
+    return { batchResults: [] };
   },
   onClose: () => {
     return;

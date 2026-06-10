@@ -2,6 +2,7 @@ import { type FieldMetadataItem } from '@/object-metadata/types/FieldMetadataIte
 import { type SpreadsheetColumns } from '@/spreadsheet-import/types/SpreadsheetColumns';
 import { type SpreadsheetImportFields } from '@/spreadsheet-import/types/SpreadsheetImportFields';
 import { type SpreadsheetImportImportValidationResult } from '@/spreadsheet-import/types/SpreadsheetImportImportValidationResult';
+import { type SpreadsheetImportSubmitResult } from '@/spreadsheet-import/types/SpreadsheetImportSubmitResult';
 import { type ImportedRow } from '@/spreadsheet-import/types/SpreadsheetImportImportedRow';
 import { type ImportedStructuredRow } from '@/spreadsheet-import/types/SpreadsheetImportImportedStructuredRow';
 import { type SpreadsheetImportRowHook } from '@/spreadsheet-import/types/SpreadsheetImportRowHook';
@@ -34,7 +35,7 @@ export type SpreadsheetImportDialogOptions = {
   onSubmit: (
     validationResult: SpreadsheetImportImportValidationResult,
     file: File,
-  ) => Promise<void>;
+  ) => Promise<SpreadsheetImportSubmitResult | void>;
   // Function called when user aborts the importing flow
   onAbortSubmit?: () => void;
   // Allows submitting with errors. Default: true

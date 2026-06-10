@@ -25,3 +25,10 @@ export type { SpreadsheetImportImportValidationResult } from './SpreadsheetImpor
 export type { SpreadsheetImportInfo } from './SpreadsheetImportInfo';
 export type { SpreadsheetImportRowHook } from './SpreadsheetImportRowHook';
 export type { SpreadsheetImportTableHook } from './SpreadsheetImportTableHook';
+export type { SpreadsheetImportBatchResult } from './SpreadsheetImportBatchResult';
+export type { SpreadsheetImportSubmitResult } from './SpreadsheetImportSubmitResult';
+export type {
+  SpreadsheetImportFailedRow,
+  SpreadsheetImportFinalResult,
+  SpreadsheetImportRowResultStatus,
+} from './SpreadsheetImportFinalResult';

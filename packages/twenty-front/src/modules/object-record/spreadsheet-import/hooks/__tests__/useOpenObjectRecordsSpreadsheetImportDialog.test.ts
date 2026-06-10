@@ -14,7 +14,9 @@ jest.mock('uuid', () => ({
   v4: jest.fn(() => 'cb2e9f4b-20c3-4759-9315-4ffeecfaf71a'),
 }));
 
-const mockBatchCreateManyRecords = jest.fn().mockResolvedValue([]);
+const mockBatchCreateManyRecords = jest
+  .fn()
+  .mockResolvedValue({ createdRecords: [], batchResults: [] });
 
 jest.mock('@/object-record/hooks/useBatchCreateManyRecords', () => ({
   useBatchCreateManyRecords: () => ({

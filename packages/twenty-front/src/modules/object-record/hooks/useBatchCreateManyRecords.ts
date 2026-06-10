@@ -8,6 +8,8 @@ import {
 import { useRefetchAggregateQueries } from '@/object-record/hooks/useRefetchAggregateQueries';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { dispatchObjectRecordOperationBrowserEvent } from '@/browser-event/utils/dispatchObjectRecordOperationBrowserEvent';
+import { type SpreadsheetImportBatchResult } from '@/spreadsheet-import/types/SpreadsheetImportBatchResult';
+import { extractErrorMessageFromBatchError } from '@/spreadsheet-import/utils/extractErrorMessageFromBatchError';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { t } from '@lingui/core/macro';
@@ -58,43 +60,59 @@ export const useBatchCreateManyRecords = <
     setBatchedRecordsCount?.(0);
 
     const allCreatedRecords = [];
-    let createdRecordsCount = 0;
-    try {
-      for (let batchIndex = 0; batchIndex < numberOfBatches; batchIndex++) {
-        const batchedRecordsToCreate = recordsToCreate.slice(
-          batchIndex * mutationBatchSize,
-          (batchIndex + 1) * mutationBatchSize,
-        );
+    const batchResults: SpreadsheetImportBatchResult[] = [];
+    let processedCount = 0;
 
-        createdRecordsCount =
-          batchIndex + 1 === numberOfBatches
-            ? recordsToCreate.length
-            : (batchIndex + 1) * mutationBatchSize;
+    for (let batchIndex = 0; batchIndex < numberOfBatches; batchIndex++) {
+      const batchStart = batchIndex * mutationBatchSize;
+      const batchEnd = Math.min(
+        batchStart + mutationBatchSize,
+        recordsToCreate.length,
+      );
+      const batchedRecordsToCreate = recordsToCreate.slice(
+        batchStart,
+        batchEnd,
+      );
+      const batchRecordCount = batchedRecordsToCreate.length;
 
+      try {
         const createdRecords = await createManyRecords({
           recordsToCreate: batchedRecordsToCreate,
           upsert,
           abortController,
         });
 
-        setBatchedRecordsCount?.(createdRecordsCount);
         allCreatedRecords.push(...createdRecords);
-      }
-    } catch (error) {
-      if (
-        CombinedGraphQLErrors.is(error) &&
-        error.message.includes('aborted')
-      ) {
-        const formattedCreatedRecordsCount = formatNumber(createdRecordsCount);
-        enqueueWarningSnackBar({
-          message: t`Record creation stopped. ${formattedCreatedRecordsCount} records created.`,
-          options: {
-            duration: 5000,
-          },
+        batchResults.push({
+          batchIndex,
+          status: 'success',
+          recordCount: batchRecordCount,
         });
-      } else {
-        throw error;
+      } catch (error) {
+        if (
+          CombinedGraphQLErrors.is(error) &&
+          error.message.includes('aborted')
+        ) {
+          const formattedProcessedCount = formatNumber(processedCount);
+          enqueueWarningSnackBar({
+            message: t`Record creation stopped. ${formattedProcessedCount} records created.`,
+            options: {
+              duration: 5000,
+            },
+          });
+          break;
+        }
+
+        batchResults.push({
+          batchIndex,
+          status: 'error',
+          recordCount: batchRecordCount,
+          errorMessage: extractErrorMessageFromBatchError(error),
+        });
       }
+
+      processedCount += batchRecordCount;
+      setBatchedRecordsCount?.(processedCount);
     }
 
     await refetchAggregateQueries({
@@ -106,7 +124,7 @@ export const useBatchCreateManyRecords = <
       operation: { type: 'create-many' },
     });
 
-    return allCreatedRecords;
+    return { createdRecords: allCreatedRecords, batchResults };
   };
 
   return {
