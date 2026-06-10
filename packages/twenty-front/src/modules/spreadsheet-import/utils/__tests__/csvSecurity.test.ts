@@ -133,7 +133,22 @@ describe('csvSecurity', () => {
 
     it('should handle empty strings', () => {
       expect(cleanZWJFromImportedValue('')).toBe('');
-      expect(cleanZWJFromImportedValue(CSV_INJECTION_PREVENTION_ZWJ)).toBe('');
+    });
+
+    it('should preserve standalone ZWJ (not followed by dangerous character)', () => {
+      expect(cleanZWJFromImportedValue(CSV_INJECTION_PREVENTION_ZWJ)).toBe(
+        CSV_INJECTION_PREVENTION_ZWJ,
+      );
+    });
+
+    it('should preserve ZWJ followed by non-dangerous characters', () => {
+      const zwjWithSafeText = `${CSV_INJECTION_PREVENTION_ZWJ}abc`;
+      expect(cleanZWJFromImportedValue(zwjWithSafeText)).toBe(zwjWithSafeText);
+    });
+
+    it('should preserve emoji ZWJ sequences at start of value', () => {
+      const familyEmoji = '\u200D👩'; // ZWJ + person (part of family emoji)
+      expect(cleanZWJFromImportedValue(familyEmoji)).toBe(familyEmoji);
     });
   });
 
@@ -188,6 +203,47 @@ describe('csvSecurity', () => {
       // (ZWJ is invisible in most contexts)
       expect(sanitized).toContain(phoneNumber);
       expect(sanitized.length).toBe(phoneNumber.length + 1); // +1 for ZWJ
+    });
+
+    it('should roundtrip phone numbers in various formats', () => {
+      const phoneNumbers = [
+        '+1-555-123-4567',
+        '+44 20 7946 0958',
+        '+86-10-12345678',
+        '+81-3-1234-5678',
+      ];
+
+      phoneNumbers.forEach((phone) => {
+        const sanitized = sanitizeValueForCSVExport(phone);
+        const restored = cleanZWJFromImportedValue(sanitized);
+        expect(restored).toBe(phone);
+      });
+    });
+
+    it('should not alter plain text through roundtrip', () => {
+      const plainTexts = [
+        'Hello World',
+        'John Doe',
+        'john@example.com',
+        'Acme Corp',
+        '123 Main St',
+        'Text with = in middle',
+      ];
+
+      plainTexts.forEach((text) => {
+        const sanitized = sanitizeValueForCSVExport(text);
+        const restored = cleanZWJFromImportedValue(sanitized);
+        expect(sanitized).toBe(text);
+        expect(restored).toBe(text);
+      });
+    });
+
+    it('should preserve user-original ZWJ data through roundtrip', () => {
+      // ZWJ followed by a non-dangerous character should never be altered
+      const zwjData = `${CSV_INJECTION_PREVENTION_ZWJ}hello`;
+      const sanitized = sanitizeValueForCSVExport(zwjData);
+      const restored = cleanZWJFromImportedValue(sanitized);
+      expect(restored).toBe(zwjData);
     });
   });
 

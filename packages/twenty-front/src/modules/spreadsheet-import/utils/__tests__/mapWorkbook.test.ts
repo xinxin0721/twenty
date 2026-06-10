@@ -1,5 +1,6 @@
 import { utils } from 'xlsx-ugnis';
 
+import { CSV_INJECTION_PREVENTION_ZWJ } from '@/spreadsheet-import/constants/CsvInjectionPreventionZwj';
 import { mapWorkbook } from '@/spreadsheet-import/utils/mapWorkbook';
 
 describe('mapWorkbook', () => {
@@ -42,5 +43,64 @@ describe('mapWorkbook', () => {
     const result = mapWorkbook(inputWorkbook, 'Sheet2');
 
     expect(result).toEqual(expectedOutput);
+  });
+
+  it('should strip ZWJ protection prefix from dangerous-character cells', () => {
+    const ZWJ = CSV_INJECTION_PREVENTION_ZWJ;
+    const inputWorkbook = utils.book_new();
+    const inputSheetData = [
+      ['Name', 'Formula', 'Phone'],
+      ['John', `${ZWJ}=SUM(1,2)`, `${ZWJ}+1-555-1234`],
+      ['Jane', 'Normal text', `${ZWJ}-100`],
+    ];
+
+    const worksheet = utils.aoa_to_sheet(inputSheetData);
+    utils.book_append_sheet(inputWorkbook, worksheet, 'Sheet1');
+
+    const result = mapWorkbook(inputWorkbook);
+
+    expect(result).toEqual([
+      ['Name', 'Formula', 'Phone'],
+      ['John', '=SUM(1,2)', '+1-555-1234'],
+      ['Jane', 'Normal text', '-100'],
+    ]);
+  });
+
+  it('should preserve user-original ZWJ not followed by dangerous characters', () => {
+    const ZWJ = CSV_INJECTION_PREVENTION_ZWJ;
+    const inputWorkbook = utils.book_new();
+    const inputSheetData = [
+      ['Name', 'Note'],
+      [`${ZWJ}hello`, `${ZWJ}world`],
+    ];
+
+    const worksheet = utils.aoa_to_sheet(inputSheetData);
+    utils.book_append_sheet(inputWorkbook, worksheet, 'Sheet1');
+
+    const result = mapWorkbook(inputWorkbook);
+
+    expect(result).toEqual([
+      ['Name', 'Note'],
+      [`${ZWJ}hello`, `${ZWJ}world`],
+    ]);
+  });
+
+  it('should handle mixed protection and non-protection ZWJ in same row', () => {
+    const ZWJ = CSV_INJECTION_PREVENTION_ZWJ;
+    const inputWorkbook = utils.book_new();
+    const inputSheetData = [
+      ['Protected', 'Original', 'Plain'],
+      [`${ZWJ}=FORMULA()`, `${ZWJ}safe text`, 'no ZWJ'],
+    ];
+
+    const worksheet = utils.aoa_to_sheet(inputSheetData);
+    utils.book_append_sheet(inputWorkbook, worksheet, 'Sheet1');
+
+    const result = mapWorkbook(inputWorkbook);
+
+    expect(result).toEqual([
+      ['Protected', 'Original', 'Plain'],
+      ['=FORMULA()', `${ZWJ}safe text`, 'no ZWJ'],
+    ]);
   });
 });
