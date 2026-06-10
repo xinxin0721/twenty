@@ -8,6 +8,7 @@ import { Card, Section } from 'twenty-ui-deprecated/layout';
 import { billingState } from '@/client-config/states/billingState';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { SettingsOptionCardContentButton } from '@/settings/components/SettingsOptions/SettingsOptionCardContentButton';
+import { useObjectPermissionDerivedStates } from '@/settings/roles/role-permissions/object-level-permissions/field-permissions/hooks/useObjectPermissionDerivedStates';
 import { SettingsRolePermissionsObjectLevelRecordLevelPermissionFilterBuilder } from '@/settings/roles/role-permissions/object-level-permissions/record-level-permissions/components/SettingsRolePermissionsObjectLevelRecordLevelPermissionFilterBuilder';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { SettingsPath } from 'twenty-shared/types';
@@ -39,6 +40,11 @@ export const SettingsRolePermissionsObjectLevelRecordLevelSection = ({
   const navigateSettings = useNavigateSettings();
   const billing = useAtomStateValue(billingState);
   const isBillingEnabled = billing?.isBillingEnabled ?? false;
+
+  const { objectReadIsRestricted } = useObjectPermissionDerivedStates({
+    roleId,
+    objectMetadataItemId: objectMetadataItem.id,
+  });
 
   if (!hasOrganizationPlan) {
     return (
@@ -73,6 +79,17 @@ export const SettingsRolePermissionsObjectLevelRecordLevelSection = ({
             />
           </Card>
         </StyledCardContainer>
+      </Section>
+    );
+  }
+
+  if (objectReadIsRestricted) {
+    return (
+      <Section>
+        <H2Title
+          title={t`Record-level`}
+          description={t`Enable "See" permission on this object to configure record-level filters.`}
+        />
       </Section>
     );
   }

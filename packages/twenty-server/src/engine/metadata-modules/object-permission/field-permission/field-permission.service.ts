@@ -142,6 +142,47 @@ export class FieldPermissionService {
       flatFieldMetadataMaps,
     });
 
+    // Remove field permissions for objects that are not readable.
+    // When an object is not readable, field-level restrictions have no effect.
+    // We add them to the input with null values so existing entries get deleted.
+    const augmentedFieldPermissions = [...input.fieldPermissions];
+
+    if (isDefined(flatRole)) {
+      for (const objectMetadataId of new Set(
+        [...desiredMap.values()].map((d) => d.objectMetadataId),
+      )) {
+        const objectPermission =
+          rolesPermissions?.[flatRole.id]?.[objectMetadataId] as
+            | { canRead?: boolean }
+            | undefined;
+        const isObjectReadable = objectPermission?.canRead !== false;
+
+        if (!isObjectReadable) {
+          // Remove all entries for this object from desiredMap
+          for (const [key, desired] of [...desiredMap.entries()]) {
+            if (desired.objectMetadataId === objectMetadataId) {
+              desiredMap.delete(key);
+            }
+          }
+
+          // Add null entries for existing field permissions on this object
+          // so they get picked up by the deletion logic below
+          const existingForObject = currentFieldPermissionsForRole.filter(
+            (fp) => fp.objectMetadataId === objectMetadataId,
+          );
+
+          for (const existing of existingForObject) {
+            augmentedFieldPermissions.push({
+              objectMetadataId: existing.objectMetadataId,
+              fieldMetadataId: existing.fieldMetadataId,
+              canReadFieldValue: null,
+              canUpdateFieldValue: null,
+            });
+          }
+        }
+      }
+    }
+
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
         { workspaceId },
@@ -215,7 +256,7 @@ export class FieldPermissionService {
     }
 
     const inputFieldKeys = new Set(
-      input.fieldPermissions.map((fp) =>
+      augmentedFieldPermissions.map((fp) =>
         keyFrom(fp.objectMetadataId, fp.fieldMetadataId),
       ),
     );
@@ -247,7 +288,7 @@ export class FieldPermissionService {
       flatEntityToDelete.length === 0
     ) {
       const desiredObjectMetadataIds = new Set(
-        input.fieldPermissions.map((fp) => fp.objectMetadataId),
+        augmentedFieldPermissions.map((fp) => fp.objectMetadataId),
       );
       return currentFieldPermissionsForRole.filter((fp) =>
         desiredObjectMetadataIds.has(fp.objectMetadataId),

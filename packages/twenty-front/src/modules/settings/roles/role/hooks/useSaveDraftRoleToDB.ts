@@ -5,6 +5,7 @@ import { useUpdateApiKeyRole } from '@/settings/roles/hooks/useUpdateApiKeyRole'
 import { useUpdateWorkspaceMemberRole } from '@/settings/roles/hooks/useUpdateWorkspaceMemberRole';
 import { useRemoveFieldPermissionInDraftRole } from '@/settings/roles/role-permissions/object-level-permissions/field-permissions/hooks/useRemoveFieldPermissionInDraftRole';
 import { newFieldPermissionsFilter } from '@/settings/roles/role/utils/newFieldPermissionsFilter';
+import { getUnreadableObjectMetadataIds } from '@/settings/roles/role/utils/getUnreadableObjectMetadataIds';
 import { settingsDraftRoleFamilyState } from '@/settings/roles/states/settingsDraftRoleFamilyState';
 import { settingsPersistedRoleFamilyState } from '@/settings/roles/states/settingsPersistedRoleFamilyState';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
@@ -72,6 +73,16 @@ export const useSaveDraftRoleToDB = ({
 
   const dirtyFields = getDirtyFields(settingsDraftRole, settingsPersistedRole);
 
+  const unreadableObjectMetadataIds =
+    getUnreadableObjectMetadataIds(settingsDraftRole);
+
+  // Check if any unreadable object has persisted predicates that need cleanup
+  const hasUnreadableObjectsWithPersistedPredicates = (
+    settingsPersistedRole?.rowLevelPermissionPredicates ?? []
+  ).some((predicate) =>
+    unreadableObjectMetadataIds.has(predicate.objectMetadataId),
+  );
+
   const fieldPermissionsThatShouldntBeCreatedBecauseTheyAreUseless =
     settingsDraftRole.fieldPermissions?.filter((fieldPermissionToFilter) => {
       const fieldPermissionDoesntExistYetInPersistedFieldPermissions =
@@ -100,11 +111,37 @@ export const useSaveDraftRoleToDB = ({
 
   const fieldPermissionsToUpsert = onlyMeaningfulFieldPermissions.filter(
     (dirtyFieldPermission) =>
+      !unreadableObjectMetadataIds.has(
+        dirtyFieldPermission.objectMetadataId,
+      ) &&
       newFieldPermissionsFilter(
         dirtyFieldPermission,
         settingsPersistedRole?.fieldPermissions,
       ),
   );
+
+  // Add deletion entries for persisted field permissions on objects that became unreadable.
+  // Sending both canReadFieldValue and canUpdateFieldValue as null triggers backend deletion.
+  const fieldPermissionsToDeleteBecauseObjectIsUnreadable =
+    settingsPersistedRole?.fieldPermissions?.filter(
+      (persistedFieldPermission) =>
+        unreadableObjectMetadataIds.has(
+          persistedFieldPermission.objectMetadataId,
+        ) &&
+        !fieldPermissionsToUpsert.some(
+          (fp) =>
+            fp.fieldMetadataId === persistedFieldPermission.fieldMetadataId,
+        ),
+    ) ?? [];
+
+  const allFieldPermissionsToUpsert = [
+    ...fieldPermissionsToUpsert,
+    ...fieldPermissionsToDeleteBecauseObjectIsUnreadable.map((fp) => ({
+      ...fp,
+      canReadFieldValue: null as boolean | null,
+      canUpdateFieldValue: null as boolean | null,
+    })),
+  ];
 
   const { removeFieldPermissionInDraftRole } =
     useRemoveFieldPermissionInDraftRole();
@@ -229,13 +266,13 @@ export const useSaveDraftRoleToDB = ({
       });
     }
 
-    if (isNonEmptyArray(fieldPermissionsToUpsert) === true) {
+    if (isNonEmptyArray(allFieldPermissionsToUpsert) === true) {
       await upsertFieldPermissions({
         variables: {
           upsertFieldPermissionsInput: {
             roleId: roleId,
             fieldPermissions:
-              fieldPermissionsToUpsert.map((fieldPermission) => ({
+              allFieldPermissionsToUpsert.map((fieldPermission) => ({
                 objectMetadataId: fieldPermission.objectMetadataId,
                 fieldMetadataId: fieldPermission.fieldMetadataId,
                 canReadFieldValue: fieldPermission.canReadFieldValue,
@@ -249,7 +286,8 @@ export const useSaveDraftRoleToDB = ({
 
     if (
       isDefined(dirtyFields.rowLevelPermissionPredicates) ||
-      isDefined(dirtyFields.rowLevelPermissionPredicateGroups)
+      isDefined(dirtyFields.rowLevelPermissionPredicateGroups) ||
+      hasUnreadableObjectsWithPersistedPredicates
     ) {
       await upsertRowLevelPermissionPredicatesForRole(roleId);
     }
@@ -258,9 +296,14 @@ export const useSaveDraftRoleToDB = ({
   const upsertRowLevelPermissionPredicatesForRole = async (
     targetRoleId: string,
   ) => {
-    const predicates = settingsDraftRole.rowLevelPermissionPredicates ?? [];
+    const allPredicates = settingsDraftRole.rowLevelPermissionPredicates ?? [];
     const predicateGroups =
       settingsDraftRole.rowLevelPermissionPredicateGroups ?? [];
+
+    // Skip predicates for objects that are not readable
+    const predicates = allPredicates.filter(
+      (predicate) => !unreadableObjectMetadataIds.has(predicate.objectMetadataId),
+    );
 
     const predicatesByObject = predicates.reduce(
       (acc, predicate) => {
@@ -282,6 +325,8 @@ export const useSaveDraftRoleToDB = ({
       persistedPredicates.map((predicate) => predicate.objectMetadataId),
     );
 
+    // Include all persisted objects (including unreadable ones) so that
+    // existing predicates on unreadable objects get deleted via empty arrays
     for (const objectMetadataId of persistedObjectIds) {
       if (!isDefined(predicatesByObject[objectMetadataId])) {
         predicatesByObject[objectMetadataId] = [];
@@ -397,13 +442,13 @@ export const useSaveDraftRoleToDB = ({
       });
     }
 
-    if (isNonEmptyArray(fieldPermissionsToUpsert) === true) {
+    if (isNonEmptyArray(allFieldPermissionsToUpsert) === true) {
       await upsertFieldPermissions({
         variables: {
           upsertFieldPermissionsInput: {
             roleId: targetRoleId,
             fieldPermissions:
-              fieldPermissionsToUpsert.map((fieldPermission) => ({
+              allFieldPermissionsToUpsert.map((fieldPermission) => ({
                 objectMetadataId: fieldPermission.objectMetadataId,
                 fieldMetadataId: fieldPermission.fieldMetadataId,
                 canReadFieldValue: fieldPermission.canReadFieldValue,
@@ -417,7 +462,8 @@ export const useSaveDraftRoleToDB = ({
 
     if (
       isDefined(dirtyFields.rowLevelPermissionPredicates) ||
-      isDefined(dirtyFields.rowLevelPermissionPredicateGroups)
+      isDefined(dirtyFields.rowLevelPermissionPredicateGroups) ||
+      hasUnreadableObjectsWithPersistedPredicates
     ) {
       await upsertRowLevelPermissionPredicatesForRole(targetRoleId);
     }

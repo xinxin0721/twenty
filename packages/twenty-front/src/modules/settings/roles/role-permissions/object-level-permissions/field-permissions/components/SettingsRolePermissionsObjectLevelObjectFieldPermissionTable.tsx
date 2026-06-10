@@ -25,7 +25,6 @@ import { Section } from 'twenty-ui-deprecated/layout';
 import { themeCssVariables } from 'twenty-ui-deprecated/theme-constants';
 import { sortByProperty } from '~/utils/array/sortByProperty';
 import { turnOrderByIntoSort } from '~/utils/turnOrderByIntoSort';
-
 export const SETTINGS_ROLE_PERMISSION_OBJECT_LEVEL_FIELD_PERMISSION_TABLE_ID =
   'settings-role-permissions-object-level-object-field-permission';
 
@@ -82,11 +81,22 @@ export const SettingsRolePermissionsObjectLevelObjectFieldPermissionTable = ({
         fieldPermission.objectMetadataId === objectMetadataItem.id,
     ) ?? [];
 
-  const { cannotAllowFieldReadRestrict, cannotAllowFieldUpdateRestrict } =
+  const { cannotAllowFieldReadRestrict, cannotAllowFieldUpdateRestrict, objectReadIsRestricted } =
     useObjectPermissionDerivedStates({
       roleId,
       objectMetadataItemId: objectMetadataItem.id,
     });
+
+  if (objectReadIsRestricted) {
+    return (
+      <Section>
+        <H2Title
+          title={t`Fields Permissions`}
+          description={t`Enable "See" permission on this object to configure field-level permissions.`}
+        />
+      </Section>
+    );
+  }
 
   const shouldShowSeeTableHeader = !cannotAllowFieldReadRestrict;
   const shouldShowUpdateTableHeader =

@@ -212,6 +212,52 @@ export class RowLevelPermissionPredicateService {
           group.objectMetadataId === objectMetadataId,
       );
 
+    // Check if the object is readable for this role.
+    // If not, delete all existing predicates/groups and return empty.
+    const roleUniversalIdentifier =
+      flatRoleMaps.universalIdentifierById[roleId];
+    const flatRole = isDefined(roleUniversalIdentifier)
+      ? flatRoleMaps.byUniversalIdentifier[roleUniversalIdentifier]
+      : undefined;
+
+    if (isDefined(flatRole)) {
+      const { rolesPermissions } =
+        await this.workspaceCacheService.getOrRecompute(workspaceId, [
+          'rolesPermissions',
+        ]);
+
+      const objectPermission = rolesPermissions?.[flatRole.id]?.[
+        objectMetadataId
+      ] as { canRead?: boolean } | undefined;
+
+      if (objectPermission?.canRead === false) {
+        const groupsToDelete = existingGroups.map((group) => ({
+          ...group,
+          deletedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }));
+        const predicatesToDelete = existingPredicates.map((predicate) => ({
+          ...predicate,
+          deletedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }));
+
+        if (groupsToDelete.length > 0 || predicatesToDelete.length > 0) {
+          await this.runUpsertMigration({
+            workspaceId,
+            predicatesToCreate: [],
+            predicatesToUpdate: predicatesToDelete,
+            predicatesToDelete: [],
+            groupsToCreate: [],
+            groupsToUpdate: groupsToDelete,
+            groupsToDelete: [],
+          });
+        }
+
+        return { predicates: [], predicateGroups: [] };
+      }
+    }
+
     const {
       groupsToCreate,
       groupsToUpdate,
