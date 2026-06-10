@@ -61,6 +61,10 @@ export class FileByIdGuard implements CanActivate {
       return false;
     }
 
+    if (decodedPayload.fileFolder !== fileFolder) {
+      return false;
+    }
+
     return true;
   }
 

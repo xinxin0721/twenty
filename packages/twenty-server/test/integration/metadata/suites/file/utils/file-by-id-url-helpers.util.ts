@@ -18,3 +18,16 @@ export const swapFileIdInUrl = (
     `$1${newFileId}$2`,
   );
 };
+
+// `/file/<folder>/<fileId>?token=...` → swaps `<folder>` for a different folder;
+// the embedded token (signed for the original folder) stays untouched. Used to
+// exercise the `payload.fileFolder !== URL.fileFolder` branch of `FileByIdGuard`.
+export const swapFileFolderInUrl = (
+  pathAndQuery: string,
+  newFolder: string,
+): string => {
+  return pathAndQuery.replace(
+    /(\/file\/)[^/]+(\/[^?]+)/,
+    `$1${newFolder}$2`,
+  );
+};

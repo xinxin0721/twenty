@@ -2,6 +2,7 @@ import request from 'supertest';
 import {
   extractPathAndQueryFromUrl,
   swapFileIdInUrl,
+  swapFileFolderInUrl,
 } from 'test/integration/metadata/suites/file/utils/file-by-id-url-helpers.util';
 import { seedWorkspaceLogo } from 'test/integration/metadata/suites/file/utils/seed-workspace-logo.util';
 import { expectOneNotInternalServerErrorHttpResponseSnapshot } from 'test/integration/utils/expect-one-not-internal-server-error-http-response-snapshot.util';
@@ -120,5 +121,27 @@ describe('File-by-id controller download should fail', () => {
 
       jest.useFakeTimers();
     }
+  }, 30000);
+
+  it('should respond 403 when the URL fileFolder does not match the token payload (cross-folder access)', async () => {
+    jest.useRealTimers();
+
+    const tamperedUrlPath = swapFileFolderInUrl(
+      validUrlPath,
+      FileFolder.FilesField,
+    );
+
+    const response = await request(global.app.getHttpServer()).get(
+      tamperedUrlPath,
+    );
+
+    jest.useFakeTimers();
+
+    expect(response.text ?? '').not.toMatch(/postgres:|secret/i);
+
+    expectOneNotInternalServerErrorHttpResponseSnapshot({
+      status: response.status,
+      body: response.body,
+    });
   }, 30000);
 });

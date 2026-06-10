@@ -5,4 +5,5 @@ export type FileTokenJwtPayload = CommonPropertiesJwtPayload & {
   type: JwtTokenTypeEnum.FILE;
   workspaceId: string;
   fileId: string;
+  fileFolder: string;
 };
