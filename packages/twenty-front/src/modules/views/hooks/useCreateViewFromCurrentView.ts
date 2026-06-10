@@ -8,12 +8,14 @@ import { useAtomComponentStateCallbackState } from '@/ui/utilities/state/jotai/h
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { usePerformViewAPIPersist } from '@/views/hooks/internal/usePerformViewAPIPersist';
 import { usePerformViewFieldAPIPersist } from '@/views/hooks/internal/usePerformViewFieldAPIPersist';
+import { usePerformViewFieldGroupAPIPersist } from '@/views/hooks/internal/usePerformViewFieldGroupAPIPersist';
 import { usePerformViewFilterAPIPersist } from '@/views/hooks/internal/usePerformViewFilterAPIPersist';
 import { usePerformViewFilterGroupAPIPersist } from '@/views/hooks/internal/usePerformViewFilterGroupAPIPersist';
 import { usePerformViewSortAPIPersist } from '@/views/hooks/internal/usePerformViewSortAPIPersist';
 import { viewFromViewIdFamilySelector } from '@/views/states/selectors/viewFromViewIdFamilySelector';
 import { type GraphQLView } from '@/views/types/GraphQLView';
 import { ViewType } from '@/views/types/ViewType';
+import { duplicateViewFieldGroupsAndViewFields } from '@/views/utils/duplicateViewFieldGroupsAndViewFields';
 import { duplicateViewFiltersAndViewFilterGroups } from '@/views/utils/duplicateViewFiltersAndViewFilterGroups';
 import { mapRecordFilterGroupToViewFilterGroup } from '@/views/utils/mapRecordFilterGroupToViewFilterGroup';
 import { mapRecordFilterToViewFilter } from '@/views/utils/mapRecordFilterToViewFilter';
@@ -41,6 +43,9 @@ export const useCreateViewFromCurrentView = (viewBarComponentId?: string) => {
   );
 
   const { performViewFieldAPICreate } = usePerformViewFieldAPIPersist();
+
+  const { performViewFieldGroupAPICreate } =
+    usePerformViewFieldGroupAPIPersist();
 
   const { performViewSortAPICreate } = usePerformViewSortAPIPersist();
 
@@ -153,17 +158,23 @@ export const useCreateViewFromCurrentView = (viewBarComponentId?: string) => {
         throw new Error('Failed to create view');
       }
 
+      const { duplicatedViewFieldGroups, duplicatedViewFields } =
+        duplicateViewFieldGroupsAndViewFields({
+          viewFieldGroupsToDuplicate: sourceView.viewFieldGroups ?? [],
+          viewFieldsToDuplicate: sourceView.viewFields,
+          newViewId,
+        });
+
+      const fieldGroupResult = await performViewFieldGroupAPICreate({
+        inputs: duplicatedViewFieldGroups,
+      });
+
+      if (fieldGroupResult.status === 'failed') {
+        return undefined;
+      }
+
       const fieldResult = await performViewFieldAPICreate({
-        inputs: sourceView.viewFields.map((viewField) => ({
-          id: v4(),
-          fieldMetadataId: viewField.fieldMetadataId,
-          position: viewField.position,
-          isVisible: viewField.isVisible,
-          size: viewField.size,
-          aggregateOperation: viewField.aggregateOperation,
-          viewFieldGroupId: viewField.viewFieldGroupId,
-          viewId: newViewId,
-        })),
+        inputs: duplicatedViewFields,
       });
 
       if (fieldResult.status === 'failed') {
@@ -251,6 +262,7 @@ export const useCreateViewFromCurrentView = (viewBarComponentId?: string) => {
       anyFieldFilterValue,
       objectMetadataItem,
       performViewFieldAPICreate,
+      performViewFieldGroupAPICreate,
       store,
       currentRecordFilterGroups,
       currentRecordFilters,
