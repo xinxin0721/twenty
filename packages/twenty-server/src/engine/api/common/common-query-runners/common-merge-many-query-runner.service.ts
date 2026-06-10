@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import {
@@ -12,7 +12,12 @@ import {
   RelationType,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { FindOptionsRelations, In, ObjectLiteral } from 'typeorm';
+import {
+  FindOptionsRelations,
+  In,
+  ObjectLiteral,
+  QueryRunner,
+} from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 
 import { computeMorphOrRelationFieldJoinColumnName } from 'src/engine/metadata-modules/field-metadata/utils/compute-morph-or-relation-field-join-column-name.util';
@@ -50,7 +55,6 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
 > {
   protected readonly operationName = CommonQueryNames.MERGE_MANY;
 
-  private readonly logger = new Logger(CommonMergeManyQueryRunnerService.name);
   async run(
     args: CommonExtendedInput<MergeManyQueryArgs>,
     queryRunnerContext: CommonExtendedQueryRunnerContext,
@@ -86,16 +90,6 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
 
     const idsToDelete = args.ids.filter((id) => id !== priorityRecord.id);
 
-    await this.migrateRelatedRecords(
-      queryRunnerContext,
-      idsToDelete,
-      priorityRecord.id,
-    );
-
-    const queryBuilder = queryRunnerContext.repository.createQueryBuilder(
-      flatObjectMetadata.nameSingular,
-    );
-
     const columnsToReturn = buildColumnsToReturn({
       select: args.selectedFieldsResult.select,
       relations: args.selectedFieldsResult.relations,
@@ -104,18 +98,49 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
       flatFieldMetadataMaps,
     });
 
-    await queryBuilder
-      .delete()
-      .whereInIds(idsToDelete)
-      .returning(columnsToReturn)
-      .execute();
+    const queryRunner =
+      queryRunnerContext.workspaceDataSource.createQueryRunner();
 
-    const updatedRecord = await this.updatePriorityRecord(
-      args,
-      queryRunnerContext,
-      priorityRecord.id,
-      mergedData,
-    );
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    let updatedRecord: ObjectRecord;
+
+    try {
+      await this.migrateRelatedRecords(
+        queryRunnerContext,
+        idsToDelete,
+        priorityRecord.id,
+        queryRunner,
+      );
+
+      const deleteQueryBuilder =
+        queryRunnerContext.repository.createQueryBuilder(
+          flatObjectMetadata.nameSingular,
+          queryRunner,
+        );
+
+      await deleteQueryBuilder
+        .delete()
+        .whereInIds(idsToDelete)
+        .returning(columnsToReturn)
+        .execute();
+
+      updatedRecord = await this.updatePriorityRecord(
+        args,
+        queryRunnerContext,
+        priorityRecord.id,
+        mergedData,
+        queryRunner,
+      );
+
+      await queryRunner.commitTransaction();
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
 
     await this.processNestedRelations({
       args,
@@ -313,6 +338,7 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
     queryRunnerContext: CommonExtendedQueryRunnerContext,
     priorityRecordId: string,
     mergedData: Partial<ObjectRecord>,
+    queryRunner: QueryRunner,
   ): Promise<ObjectRecord> {
     const {
       flatObjectMetadata,
@@ -323,6 +349,7 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
 
     const queryBuilder = repository.createQueryBuilder(
       flatObjectMetadata.nameSingular,
+      queryRunner,
     );
 
     const columnsToReturn = buildColumnsToReturn({
@@ -357,6 +384,7 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
     context: CommonExtendedQueryRunnerContext,
     fromIds: string[],
     toId: string,
+    queryRunner: QueryRunner,
   ): Promise<void> {
     const {
       flatObjectMetadataMaps,
@@ -414,28 +442,27 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
         continue;
       }
 
-      try {
-        const repository = context.workspaceDataSource.getRepository(
-          relationField.objectMetadata.nameSingular,
-          context.rolePermissionConfig,
-        );
+      const repository = context.workspaceDataSource.getRepository(
+        relationField.objectMetadata.nameSingular,
+        context.rolePermissionConfig,
+      );
 
-        const whereCondition = { [relationField.joinColumnName]: In(fromIds) };
+      const whereCondition = { [relationField.joinColumnName]: In(fromIds) };
 
-        const existingRecords = await repository.find({
-          where: whereCondition,
-        });
+      const existingRecords = await repository.find({
+        where: whereCondition,
+      });
 
-        if (existingRecords.length > 0) {
-          await repository.update(whereCondition, {
-            [relationField.joinColumnName]: toId,
-          });
-        }
-      } catch (error) {
-        this.logger.warn(
-          `Failed to migrate relation field "${relationField.fieldName}" (${relationField.joinColumnName}) in object "${relationField.objectMetadata.nameSingular}":`,
-          error.message,
-        );
+      if (existingRecords.length > 0) {
+        await repository
+          .createQueryBuilder(
+            relationField.objectMetadata.nameSingular,
+            queryRunner,
+          )
+          .update()
+          .set({ [relationField.joinColumnName]: toId })
+          .where({ [relationField.joinColumnName]: In(fromIds) })
+          .execute();
       }
     }
   }
