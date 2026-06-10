@@ -99,6 +99,7 @@ export const fromUpdateObjectInputToFlatObjectMetadataAndRelatedFlatEntities =
       flatIndexMetadatasToUpdate,
       flatViewFieldsToCreate,
       flatViewFieldsToUpdate,
+      flatViewsToUpdate,
       otherObjectFlatFieldMetadatasToUpdate,
       sameObjectFlatFieldMetadatasToUpdate,
     } = handleFlatObjectMetadataUpdateSideEffect({
@@ -116,6 +117,7 @@ export const fromUpdateObjectInputToFlatObjectMetadataAndRelatedFlatEntities =
       flatObjectMetadataToUpdate: toFlatObjectMetadata,
       flatViewFieldsToCreate,
       flatViewFieldsToUpdate,
+      flatViewsToUpdate,
       otherObjectFlatFieldMetadatasToUpdate,
       sameObjectFlatFieldMetadatasToUpdate,
     };

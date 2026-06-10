@@ -7,9 +7,11 @@ import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object
 import { recomputeIndexAfterFlatObjectMetadataSingularNameUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/recompute-index-after-flat-object-metadata-singular-name-update.util';
 import { recomputeSearchVectorFieldAfterLabelIdentifierUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/recompute-search-vector-field-after-label-identifier-update.util';
 import { recomputeViewFieldIdentifierAfterFlatObjectIdentifierUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/recompute-view-field-identifier-after-flat-object-identifier-update.util';
+import { recomputeViewNameAfterFlatObjectMetadataLabelUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/recompute-view-name-after-flat-object-metadata-label-update.util';
 import { renameRelatedMorphFieldOnObjectNamesUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/rename-related-morph-field-on-object-names-update.util';
 import { type UniversalFlatFieldMetadata } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-field-metadata.type';
 import { type UniversalFlatIndexMetadata } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-index-metadata.type';
+import { type UniversalFlatView } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-view.type';
 import { type UniversalFlatViewField } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-view-field.type';
 
 export type FlatObjectMetadataUpdateSideEffects = {
@@ -18,6 +20,7 @@ export type FlatObjectMetadataUpdateSideEffects = {
   flatViewFieldsToUpdate: UniversalFlatViewField[];
   flatViewFieldsToCreate: UniversalFlatViewField[];
   flatIndexMetadatasToUpdate: UniversalFlatIndexMetadata[];
+  flatViewsToUpdate: UniversalFlatView[];
 };
 
 type HandleFlatObjectMetadataUpdateSideEffectArgs = FromTo<
@@ -108,6 +111,20 @@ export const handleFlatObjectMetadataUpdateSideEffect = ({
     }
   }
 
+  // Cascade literal-named view updates when labels change.
+  // Views using the {objectLabelPlural} template resolve dynamically at read time
+  // and need no migration.
+  const flatViewsToUpdate =
+    fromFlatObjectMetadata.labelSingular !==
+      toFlatObjectMetadata.labelSingular ||
+    fromFlatObjectMetadata.labelPlural !== toFlatObjectMetadata.labelPlural
+      ? recomputeViewNameAfterFlatObjectMetadataLabelUpdate({
+          fromFlatObjectMetadata,
+          toFlatObjectMetadata,
+          flatViewMaps,
+        })
+      : [];
+
   return {
     flatIndexMetadatasToUpdate: [
       ...morphRelatedFlatIndexesToUpdate,
@@ -115,6 +132,7 @@ export const handleFlatObjectMetadataUpdateSideEffect = ({
     ],
     flatViewFieldsToCreate,
     flatViewFieldsToUpdate,
+    flatViewsToUpdate,
     otherObjectFlatFieldMetadatasToUpdate: morphFlatFieldMetadatasToUpdate,
     sameObjectFlatFieldMetadatasToUpdate,
   };
