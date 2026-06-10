@@ -77,7 +77,7 @@ export const generateCsv: GenerateExport = ({
         return {
           field: `${column.field}.${key}`,
           title: formatValueForCSV(
-            sanitizeValueForCSVExport(`${column.title} / ${subFieldLabel}`),
+            sanitizeValueForCSVExport(`${headerLabel} / ${subFieldLabel}`),
           ),
         };
       });

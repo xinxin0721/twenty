@@ -10,8 +10,26 @@ import { SPREADSHEET_IMPORT_CREATE_RECORDS_BATCH_SIZE } from '@/spreadsheet-impo
 import { useOpenSpreadsheetImportDialog } from '@/spreadsheet-import/hooks/useOpenSpreadsheetImportDialog';
 import { spreadsheetImportCreatedRecordsProgressState } from '@/spreadsheet-import/states/spreadsheetImportCreatedRecordsProgressState';
 import { type SpreadsheetImportDialogOptions } from '@/spreadsheet-import/types';
+import { type ImportedStructuredRow } from '@/spreadsheet-import/types/SpreadsheetImportImportedStructuredRow';
+import { cleanZWJFromImportedValue } from '@/spreadsheet-import/utils/cleanZWJFromImportedValue';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
+
+// Final defense: strip CSV injection prevention ZWJ characters from all string
+// values before records are created. This ensures the protection character added
+// during export never persists in customer data after re-import.
+const cleanImportedRow = (
+  row: ImportedStructuredRow,
+): ImportedStructuredRow => {
+  const cleaned: ImportedStructuredRow = {};
+
+  for (const [key, value] of Object.entries(row)) {
+    cleaned[key] =
+      typeof value === 'string' ? cleanZWJFromImportedValue(value) : value;
+  }
+
+  return cleaned;
+};
 
 export const useOpenObjectRecordsSpreadsheetImportDialog = (
   objectNameSingular: string,
@@ -64,9 +82,10 @@ export const useOpenObjectRecordsSpreadsheetImportDialog = (
       ...options,
       onSubmit: async (data) => {
         const createInputs = data.validStructuredRows.map((record) => {
+          const cleanedRecord = cleanImportedRow(record);
           const fieldMapping: Record<string, any> =
             buildRecordFromImportedStructuredRow({
-              importedStructuredRow: record,
+              importedStructuredRow: cleanedRecord,
               fieldMetadataItems: availableFieldMetadataItemsToImport,
               spreadsheetImportFields,
             });

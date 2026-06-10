@@ -439,6 +439,47 @@ describe('generateCsv', () => {
         'This is a normal description with = and + symbols in the middle',
       );
     });
+
+    it('prefixes phone numbers starting with + using ZWJ', () => {
+      const columns: Pick<
+        ColumnDefinition<FieldMetadata>,
+        'size' | 'label' | 'type' | 'metadata'
+      >[] = [
+        {
+          label: 'Name',
+          size: 100,
+          type: FieldMetadataType.TEXT,
+          metadata: { fieldName: 'name' },
+        },
+        {
+          label: 'Phone',
+          size: 120,
+          type: FieldMetadataType.TEXT,
+          metadata: { fieldName: 'phone' },
+        },
+      ];
+
+      const rows = [
+        { id: '1', name: 'Alice', phone: '+1-555-123-4567' },
+        { id: '2', name: 'Bob', phone: '+86-10-1234-5678' },
+        { id: '3', name: 'Carol', phone: '555-9876' },
+      ];
+
+      const csv = generateCsv({ columns, rows });
+
+      // Phone numbers starting with + should get ZWJ prefix
+      expect(csv).toContain(
+        `${CSV_INJECTION_PREVENTION_ZWJ}+1-555-123-4567`,
+      );
+      expect(csv).toContain(
+        `${CSV_INJECTION_PREVENTION_ZWJ}+86-10-1234-5678`,
+      );
+      // Phone numbers not starting with dangerous chars should remain unchanged
+      expect(csv).toContain('555-9876');
+      expect(csv).not.toContain(
+        `${CSV_INJECTION_PREVENTION_ZWJ}555-9876`,
+      );
+    });
   });
 });
 
