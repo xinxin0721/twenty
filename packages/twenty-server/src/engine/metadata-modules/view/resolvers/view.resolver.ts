@@ -47,6 +47,7 @@ import { ViewGraphqlApiExceptionFilter } from 'src/engine/metadata-modules/view/
 @MetadataResolver(() => ViewDTO)
 @UseFilters(ViewGraphqlApiExceptionFilter)
 @UseGuards(WorkspaceAuthGuard)
+@UsePipes(ResolverValidationPipe)
 export class ViewResolver {
   constructor(
     private readonly viewService: ViewService,
@@ -205,7 +206,6 @@ export class ViewResolver {
 
   @Mutation(() => ViewDTO)
   @UseGuards(SettingsPermissionGuard(PermissionFlagType.LAYOUTS))
-  @UsePipes(ResolverValidationPipe)
   async upsertViewWidget(
     @Args('input') input: UpsertViewWidgetInput,
     @AuthWorkspace() { id: workspaceId }: WorkspaceEntity,

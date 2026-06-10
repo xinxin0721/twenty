@@ -1,1 +1,1 @@
-export const IDENTIFIER_MIN_CHAR_LENGTH = 1;
+export { IDENTIFIER_MIN_CHAR_LENGTH } from 'twenty-shared/metadata';

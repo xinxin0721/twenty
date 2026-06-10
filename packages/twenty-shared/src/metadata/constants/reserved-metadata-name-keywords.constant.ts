@@ -62,4 +62,8 @@ export const RESERVED_METADATA_NAME_KEYWORDS = [
   'aggregate',
   'search',
   'searches',
+  // GraphQL reserved words that pass the camelCase regex but conflict with query syntax
+  'not',
+  'or',
+  'and',
 ];
