@@ -1,6 +1,7 @@
 import { msg } from '@lingui/core/macro';
 import {
   IDENTIFIER_MAX_CHAR_LENGTH,
+  METADATA_NAME_REGEX,
   RESERVED_METADATA_NAME_KEYWORDS,
 } from 'twenty-shared/metadata';
 
@@ -9,9 +10,6 @@ import { type ObjectMetadataMinimalInformation } from 'src/engine/metadata-modul
 import { ObjectMetadataExceptionCode } from 'src/engine/metadata-modules/object-metadata/object-metadata.exception';
 import { IDENTIFIER_MIN_CHAR_LENGTH } from 'src/engine/metadata-modules/utils/constants/identifier-min-char-length.constants';
 import { type UniversalFlatObjectMetadata } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-object-metadata.type';
-
-const STARTS_WITH_LOWER_CASE_AND_CONTAINS_ONLY_CAPS_AND_LOWER_LETTERS_AND_NUMBER_STRING_REGEX =
-  /^[a-z][a-zA-Z0-9]*$/;
 
 export const validateFlatObjectMetadataNames = ({
   namePlural,
@@ -44,9 +42,7 @@ export const validateFlatObjectMetadataNames = ({
 
     // Format check
     if (
-      !name.match(
-        STARTS_WITH_LOWER_CASE_AND_CONTAINS_ONLY_CAPS_AND_LOWER_LETTERS_AND_NUMBER_STRING_REGEX,
-      )
+      !METADATA_NAME_REGEX.test(name)
     ) {
       errors.push({
         code: ObjectMetadataExceptionCode.INVALID_OBJECT_INPUT,

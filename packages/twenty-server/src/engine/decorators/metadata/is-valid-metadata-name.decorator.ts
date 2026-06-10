@@ -3,6 +3,7 @@ import {
   type ValidationOptions,
   type ValidationArguments,
 } from 'class-validator';
+import { isValidMetadataName } from 'twenty-shared/metadata';
 
 export function IsValidMetadataName(validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
@@ -14,12 +15,12 @@ export function IsValidMetadataName(validationOptions?: ValidationOptions) {
       validator: {
         // oxlint-disable-next-line typescript/no-explicit-any
         validate(value: any) {
-          return /^(?!(?:not|or|and|Int|Float|Boolean|String|ID)$)[^'"\\;.=*/]+$/.test(
-            value,
-          );
+          if (typeof value !== 'string') return false;
+
+          return isValidMetadataName(value);
         },
         defaultMessage(args: ValidationArguments) {
-          return `${args.property} has failed the name validation check`;
+          return `${args.property} is not a valid metadata name: must start with a lowercase letter, contain only alphanumeric characters, not exceed 63 characters, and not be a reserved keyword`;
         },
       },
     });
