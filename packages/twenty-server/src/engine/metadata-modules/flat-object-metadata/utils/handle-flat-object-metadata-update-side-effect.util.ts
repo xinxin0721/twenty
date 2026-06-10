@@ -8,6 +8,7 @@ import { recomputeIndexAfterFlatObjectMetadataSingularNameUpdate } from 'src/eng
 import { recomputeSearchVectorFieldAfterLabelIdentifierUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/recompute-search-vector-field-after-label-identifier-update.util';
 import { recomputeViewFieldIdentifierAfterFlatObjectIdentifierUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/recompute-view-field-identifier-after-flat-object-identifier-update.util';
 import { renameRelatedMorphFieldOnObjectNamesUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/rename-related-morph-field-on-object-names-update.util';
+import { renameRelatedRelationFieldOnObjectNamesUpdate } from 'src/engine/metadata-modules/flat-object-metadata/utils/rename-related-relation-field-on-object-names-update.util';
 import { type UniversalFlatFieldMetadata } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-field-metadata.type';
 import { type UniversalFlatIndexMetadata } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-index-metadata.type';
 import { type UniversalFlatViewField } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-view-field.type';
@@ -56,6 +57,16 @@ export const handleFlatObjectMetadataUpdateSideEffect = ({
           morphRelatedFlatIndexesToUpdate: [],
           morphFlatFieldMetadatasToUpdate: [],
         };
+
+  const relationFlatFieldMetadatasToUpdate =
+    fromFlatObjectMetadata.nameSingular !== toFlatObjectMetadata.nameSingular ||
+    fromFlatObjectMetadata.namePlural !== toFlatObjectMetadata.namePlural
+      ? renameRelatedRelationFieldOnObjectNamesUpdate({
+          flatFieldMetadataMaps,
+          fromFlatObjectMetadata,
+          toFlatObjectMetadata,
+        })
+      : [];
 
   const flatIndexMetadatasToUpdate =
     fromFlatObjectMetadata.nameSingular !== toFlatObjectMetadata.nameSingular
@@ -115,7 +126,10 @@ export const handleFlatObjectMetadataUpdateSideEffect = ({
     ],
     flatViewFieldsToCreate,
     flatViewFieldsToUpdate,
-    otherObjectFlatFieldMetadatasToUpdate: morphFlatFieldMetadatasToUpdate,
+    otherObjectFlatFieldMetadatasToUpdate: [
+      ...morphFlatFieldMetadatasToUpdate,
+      ...relationFlatFieldMetadatasToUpdate,
+    ],
     sameObjectFlatFieldMetadatasToUpdate,
   };
 };

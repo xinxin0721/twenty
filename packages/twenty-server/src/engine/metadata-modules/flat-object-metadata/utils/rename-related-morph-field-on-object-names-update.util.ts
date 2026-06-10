@@ -3,6 +3,7 @@ import {
   type FieldMetadataType,
   type FromTo,
 } from 'twenty-shared/types';
+import { capitalize } from 'twenty-shared/utils';
 
 import { computeMorphOrRelationFieldJoinColumnName } from 'src/engine/metadata-modules/field-metadata/utils/compute-morph-or-relation-field-join-column-name.util';
 import { computeMorphRelationFlatFieldName } from 'src/engine/metadata-modules/field-metadata/utils/compute-morph-relation-flat-field-name.util';
@@ -23,6 +24,31 @@ type UpdateMorphFlatFieldNameArgs = FromTo<
 > & {
   fromMorphFlatFieldMetadata: UniversalFlatFieldMetadata<FieldMetadataType.MORPH_RELATION>;
 };
+export const computeUpdatedRelationFieldLabel = ({
+  currentLabel,
+  isLabelSyncedWithName,
+  fromNameSingular,
+  toNameSingular,
+}: {
+  currentLabel: string;
+  isLabelSyncedWithName: boolean;
+  fromNameSingular: string;
+  toNameSingular: string;
+}): string => {
+  const oldCapitalized = capitalize(fromNameSingular);
+  const newCapitalized = capitalize(toNameSingular);
+
+  if (isLabelSyncedWithName) {
+    return currentLabel.replace(oldCapitalized, newCapitalized);
+  }
+
+  if (currentLabel === oldCapitalized) {
+    return newCapitalized;
+  }
+
+  return currentLabel;
+};
+
 const updateMorphFlatFieldName = ({
   fromMorphFlatFieldMetadata,
   fromRelationTargetFlatObjectMetadata,
@@ -52,9 +78,17 @@ const updateMorphFlatFieldName = ({
       })
     : undefined;
 
+  const newLabel = computeUpdatedRelationFieldLabel({
+    currentLabel: fromMorphFlatFieldMetadata.label,
+    isLabelSyncedWithName: fromMorphFlatFieldMetadata.isLabelSyncedWithName,
+    fromNameSingular: fromRelationTargetFlatObjectMetadata.nameSingular,
+    toNameSingular: toRelationTargetFlatObjectMetadata.nameSingular,
+  });
+
   return {
     ...fromMorphFlatFieldMetadata,
     name: newMorphFieldName,
+    label: newLabel,
     universalSettings: {
       ...fromMorphFlatFieldMetadata.universalSettings,
       joinColumnName: newJoinColumnName,

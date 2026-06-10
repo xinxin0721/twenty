@@ -1,3 +1,4 @@
+import { findManyFieldsMetadata } from 'test/integration/metadata/suites/field-metadata/utils/find-many-fields-metadata.util';
 import { findManyFieldsMetadataQueryFactory } from 'test/integration/metadata/suites/field-metadata/utils/find-many-fields-metadata-query-factory.util';
 import { createOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/create-one-object-metadata.util';
 import { deleteOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/delete-one-object-metadata.util';
@@ -171,6 +172,35 @@ describe('Custom object renaming', () => {
     expect(data.updateOneObject.namePlural).toBe(HOUSE_NAME_PLURAL);
     expect(data.updateOneObject.labelSingular).toBe(HOUSE_LABEL_SINGULAR);
     expect(data.updateOneObject.labelPlural).toBe(HOUSE_LABEL_PLURAL);
+
+    // Verify MORPH_RELATION field name and label updated
+    for (const relation of STANDARD_OBJECT_RELATIONS) {
+      const fieldMetadataId =
+        // @ts-expect-error legacy noImplicitAny
+        standardObjectRelationsMap[relation].relationFieldMetadataId;
+
+      const { fields } = await findManyFieldsMetadata({
+        gqlFields: `
+          id
+          name
+          label
+          type
+        `,
+        input: {
+          filter: { id: { eq: fieldMetadataId } },
+          paging: { first: 1 },
+        },
+        expectToFail: false,
+      });
+
+      const fieldNode = fields[0]?.node;
+
+      expect(fieldNode).toBeDefined();
+      expect(fieldNode.name).toBe(
+        `target${capitalize(HOUSE_NAME_SINGULAR)}`,
+      );
+      expect(fieldNode.label).toBe(capitalize(HOUSE_NAME_SINGULAR));
+    }
   });
 
   it('3. should delete custom object', async () => {
