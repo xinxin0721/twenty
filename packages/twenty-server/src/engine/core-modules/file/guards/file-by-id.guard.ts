@@ -5,6 +5,10 @@ import { FileFolder } from 'twenty-shared/types';
 import { fileFolderConfigs } from 'src/engine/core-modules/file/interfaces/file-folder.interface';
 
 import { FileTokenJwtPayload } from 'src/engine/core-modules/auth/types/file-token-jwt-payload.type';
+import {
+  FileException,
+  FileExceptionCode,
+} from 'src/engine/core-modules/file/file.exception';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
 
 export const SUPPORTED_FILE_FOLDERS = [
@@ -29,11 +33,17 @@ export class FileByIdGuard implements CanActivate {
     const fileToken = request.query.token;
 
     if (!this.isSupportedFileFolder(fileFolder)) {
-      return false;
+      throw new FileException(
+        'Invalid file folder',
+        FileExceptionCode.INVALID_FILE_FOLDER,
+      );
     }
 
     if (!fileToken) {
-      return false;
+      throw new FileException(
+        'Authentication is required.',
+        FileExceptionCode.UNAUTHENTICATED,
+      );
     }
 
     try {
@@ -42,10 +52,20 @@ export class FileByIdGuard implements CanActivate {
       });
 
       if (!payload.workspaceId) {
-        return false;
+        throw new FileException(
+          'Authentication is required.',
+          FileExceptionCode.UNAUTHENTICATED,
+        );
       }
-    } catch {
-      return false;
+    } catch (error) {
+      if (error instanceof FileException) {
+        throw error;
+      }
+
+      throw new FileException(
+        'Authentication is required.',
+        FileExceptionCode.UNAUTHENTICATED,
+      );
     }
 
     const decodedPayload = this.jwtWrapperService.decode<FileTokenJwtPayload>(
@@ -55,10 +75,25 @@ export class FileByIdGuard implements CanActivate {
       },
     );
 
+    // token must carry a fileFolder claim matching the requested folder
+    if (
+      !decodedPayload.fileFolder ||
+      decodedPayload.fileFolder !== fileFolder
+    ) {
+      throw new FileException(
+        'Authentication is required.',
+        FileExceptionCode.UNAUTHENTICATED,
+      );
+    }
+
     request.workspaceId = decodedPayload.workspaceId;
 
+    // token fileId must match the requested fileId
     if (decodedPayload.fileId !== fileId) {
-      return false;
+      throw new FileException(
+        'Authentication is required.',
+        FileExceptionCode.UNAUTHENTICATED,
+      );
     }
 
     return true;

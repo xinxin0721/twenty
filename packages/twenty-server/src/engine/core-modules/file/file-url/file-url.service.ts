@@ -46,6 +46,7 @@ export class FileUrlService {
     const payload: FileTokenJwtPayload = {
       workspaceId,
       fileId,
+      fileFolder,
       sub: workspaceId,
       type: JwtTokenTypeEnum.FILE,
     };
