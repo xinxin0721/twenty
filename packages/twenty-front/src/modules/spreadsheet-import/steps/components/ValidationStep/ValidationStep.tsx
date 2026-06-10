@@ -257,8 +257,17 @@ export const ValidationStep = ({
     });
     hideStepBar();
 
-    await onSubmit(calculatedData, file);
-    onClose();
+    const result = await onSubmit(calculatedData, file);
+
+    if (result && result.counts.failed > 0) {
+      setCurrentStepState({
+        type: SpreadsheetImportStepType.importResult,
+        result,
+        importedColumns: [],
+      });
+    } else {
+      onClose();
+    }
   };
   const onContinue = () => {
     const invalidData = data.find((value) => {

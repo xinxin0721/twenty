@@ -4,6 +4,7 @@ import { type SpreadsheetImportFields } from '@/spreadsheet-import/types/Spreads
 import { type SpreadsheetImportImportValidationResult } from '@/spreadsheet-import/types/SpreadsheetImportImportValidationResult';
 import { type ImportedRow } from '@/spreadsheet-import/types/SpreadsheetImportImportedRow';
 import { type ImportedStructuredRow } from '@/spreadsheet-import/types/SpreadsheetImportImportedStructuredRow';
+import { type SpreadsheetImportResult } from '@/spreadsheet-import/types/SpreadsheetImportResult';
 import { type SpreadsheetImportRowHook } from '@/spreadsheet-import/types/SpreadsheetImportRowHook';
 import { type SpreadsheetImportTableHook } from '@/spreadsheet-import/types/SpreadsheetImportTableHook';
 import { type SpreadsheetImportStep } from '@/spreadsheet-import/steps/types/SpreadsheetImportStep';
@@ -34,7 +35,7 @@ export type SpreadsheetImportDialogOptions = {
   onSubmit: (
     validationResult: SpreadsheetImportImportValidationResult,
     file: File,
-  ) => Promise<void>;
+  ) => Promise<SpreadsheetImportResult | void>;
   // Function called when user aborts the importing flow
   onAbortSubmit?: () => void;
   // Allows submitting with errors. Default: true

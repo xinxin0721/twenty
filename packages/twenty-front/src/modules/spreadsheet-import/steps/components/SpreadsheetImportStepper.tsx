@@ -4,6 +4,7 @@ import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { ModalContent } from 'twenty-ui-deprecated/layout';
 
 import { ImportDataStep } from '@/spreadsheet-import/steps/components/ImportDataStep';
+import { ImportResultStep } from '@/spreadsheet-import/steps/components/ImportResultStep/ImportResultStep';
 import { type SpreadsheetImportStep } from '@/spreadsheet-import/steps/types/SpreadsheetImportStep';
 import { SpreadsheetImportStepType } from '@/spreadsheet-import/steps/types/SpreadsheetImportStepType';
 import { CircularProgressBar } from 'twenty-ui-deprecated/feedback';
@@ -123,6 +124,14 @@ export const SpreadsheetImportStepper = ({
       return (
         <ImportDataStep
           recordsToImportCount={currentStepState.recordsToImportCount}
+        />
+      );
+    case SpreadsheetImportStepType.importResult:
+      return (
+        <ImportResultStep
+          result={currentStepState.result}
+          importedColumns={currentStepState.importedColumns}
+          setCurrentStepState={setCurrentStepState}
         />
       );
     case SpreadsheetImportStepType.loading:

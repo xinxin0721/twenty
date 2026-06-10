@@ -24,4 +24,10 @@ export type { ImportedStructuredRow } from './SpreadsheetImportImportedStructure
 export type { SpreadsheetImportImportValidationResult } from './SpreadsheetImportImportValidationResult';
 export type { SpreadsheetImportInfo } from './SpreadsheetImportInfo';
 export type { SpreadsheetImportRowHook } from './SpreadsheetImportRowHook';
+export type {
+  SpreadsheetImportResult,
+  SpreadsheetImportRowError,
+  SpreadsheetImportRowResult,
+  SpreadsheetImportRowStatus,
+} from './SpreadsheetImportResult';
 export type { SpreadsheetImportTableHook } from './SpreadsheetImportTableHook';
