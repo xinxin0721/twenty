@@ -230,17 +230,21 @@ export class WorkspaceRolesPermissionsCacheService extends WorkspaceCacheProvide
           canUpdateObjectRecords: canUpdate,
           canSoftDeleteObjectRecords: canSoftDelete,
           canDestroyObjectRecords: canDestroy,
-          restrictedFields,
-          rowLevelPermissionPredicates: roleRowLevelPermissionPredicates.filter(
-            (rowLevelPermissionPredicate) =>
-              rowLevelPermissionPredicate.objectMetadataId === objectMetadataId,
-          ),
-          rowLevelPermissionPredicateGroups:
-            roleRowLevelPermissionPredicateGroups.filter(
-              (rowLevelPermissionPredicateGroup) =>
-                rowLevelPermissionPredicateGroup.objectMetadataId ===
-                objectMetadataId,
-            ),
+          restrictedFields: canRead ? restrictedFields : {},
+          rowLevelPermissionPredicates: canRead
+            ? roleRowLevelPermissionPredicates.filter(
+                (rowLevelPermissionPredicate) =>
+                  rowLevelPermissionPredicate.objectMetadataId ===
+                  objectMetadataId,
+              )
+            : [],
+          rowLevelPermissionPredicateGroups: canRead
+            ? roleRowLevelPermissionPredicateGroups.filter(
+                (rowLevelPermissionPredicateGroup) =>
+                  rowLevelPermissionPredicateGroup.objectMetadataId ===
+                  objectMetadataId,
+              )
+            : [],
         };
       }
 

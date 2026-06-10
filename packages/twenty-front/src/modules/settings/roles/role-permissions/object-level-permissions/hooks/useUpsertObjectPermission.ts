@@ -2,6 +2,7 @@ import { useUpsertObjectPermissionInDraftRole } from '@/settings/roles/role-perm
 import { type SettingsRoleObjectPermissionKey } from '@/settings/roles/role-permissions/objects-permissions/constants/SettingsRoleObjectPermissionIconConfig';
 import { settingsDraftRoleFamilyState } from '@/settings/roles/states/settingsDraftRoleFamilyState';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { useSetAtomFamilyState } from '@/ui/utilities/state/jotai/hooks/useSetAtomFamilyState';
 import { isDefined } from 'twenty-shared/utils';
 import { type ObjectPermission } from '~/generated-metadata/graphql';
 
@@ -11,8 +12,34 @@ export const useUpsertObjectPermission = ({ roleId }: { roleId: string }) => {
     roleId,
   );
 
+  const setSettingsDraftRole = useSetAtomFamilyState(
+    settingsDraftRoleFamilyState,
+    roleId,
+  );
+
   const { upsertObjectPermissionInDraftRole } =
     useUpsertObjectPermissionInDraftRole(roleId);
+
+  const clearFieldAndRowLevelPermissionsForObject = (
+    objectMetadataItemId: string,
+  ) => {
+    setSettingsDraftRole((previousRole) => ({
+      ...previousRole,
+      fieldPermissions: previousRole.fieldPermissions?.map((fp) =>
+        fp.objectMetadataId === objectMetadataItemId
+          ? { ...fp, canReadFieldValue: null, canUpdateFieldValue: null }
+          : fp,
+      ),
+      rowLevelPermissionPredicates:
+        previousRole.rowLevelPermissionPredicates?.filter(
+          (p) => p.objectMetadataId !== objectMetadataItemId,
+        ),
+      rowLevelPermissionPredicateGroups:
+        previousRole.rowLevelPermissionPredicateGroups?.filter(
+          (g) => g.objectMetadataId !== objectMetadataItemId,
+        ),
+    }));
+  };
 
   const upsertObjectPermission = (
     objectMetadataItemId: string,
@@ -55,6 +82,10 @@ export const useUpsertObjectPermission = ({ roleId }: { roleId: string }) => {
       };
 
       upsertObjectPermissionInDraftRole(updatedObjectPermission);
+    }
+
+    if (permissionKey === 'canReadObjectRecords' && value === false) {
+      clearFieldAndRowLevelPermissionsForObject(objectMetadataItemId);
     }
   };
 

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import { isDefined } from 'twenty-shared/utils';
@@ -6,6 +6,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
+import { type FlatFieldPermission } from 'src/engine/metadata-modules/flat-field-permission/types/flat-field-permission.type';
 import { type FlatObjectPermission } from 'src/engine/metadata-modules/flat-object-permission/types/flat-object-permission.type';
 import { fromCreateObjectPermissionInputToUniversalFlatObjectPermission } from 'src/engine/metadata-modules/flat-object-permission/utils/from-create-object-permission-input-to-universal-flat-object-permission.util';
 import { type FlatRole } from 'src/engine/metadata-modules/flat-role/types/flat-role.type';
@@ -13,21 +14,29 @@ import {
   type ObjectPermissionInput,
   type UpsertObjectPermissionsInput,
 } from 'src/engine/metadata-modules/object-permission/dtos/upsert-object-permissions.input';
+import { FieldPermissionService } from 'src/engine/metadata-modules/object-permission/field-permission/field-permission.service';
 import {
   PermissionsException,
   PermissionsExceptionCode,
   PermissionsExceptionMessage,
 } from 'src/engine/metadata-modules/permissions/permissions.exception';
+import { RowLevelPermissionPredicateService } from 'src/engine/metadata-modules/row-level-permission-predicate/services/row-level-permission-predicate.service';
+import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { WorkspaceMigrationBuilderException } from 'src/engine/workspace-manager/workspace-migration/exceptions/workspace-migration-builder-exception';
 import { WorkspaceMigrationValidateBuildAndRunService } from 'src/engine/workspace-manager/workspace-migration/services/workspace-migration-validate-build-and-run-service';
 import { type UniversalFlatObjectPermission } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-object-permission.type';
 
 @Injectable()
 export class ObjectPermissionService {
+  private readonly logger = new Logger(ObjectPermissionService.name);
+
   constructor(
     private readonly workspaceMigrationValidateBuildAndRunService: WorkspaceMigrationValidateBuildAndRunService,
     private readonly workspaceManyOrAllFlatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
     private readonly applicationService: ApplicationService,
+    private readonly fieldPermissionService: FieldPermissionService,
+    private readonly rowLevelPermissionPredicateService: RowLevelPermissionPredicateService,
+    private readonly workspaceCacheService: WorkspaceCacheService,
   ) {}
 
   public async upsertObjectPermissions({
@@ -260,6 +269,13 @@ export class ObjectPermissionService {
       desiredObjectMetadataIds.has(op.objectMetadataId),
     );
 
+    await this.cleanupSubPermissionsForInvisibleObjects({
+      workspaceId,
+      roleId: input.roleId,
+      flatRole,
+      objectPermissions: filtered,
+    });
+
     return filtered;
   }
 
@@ -338,5 +354,146 @@ export class ObjectPermissionService {
         { workspaceId },
       );
     return workspaceCustomFlatApplication;
+  }
+
+  private async cleanupSubPermissionsForInvisibleObjects({
+    workspaceId,
+    roleId,
+    flatRole,
+    objectPermissions,
+  }: {
+    workspaceId: string;
+    roleId: string;
+    flatRole: Pick<FlatRole, 'canReadAllObjectRecords'>;
+    objectPermissions: FlatObjectPermission[];
+  }): Promise<void> {
+    const invisibleObjectMetadataIds = objectPermissions
+      .filter((op) => {
+        const effectiveCanRead =
+          op.canReadObjectRecords ?? flatRole.canReadAllObjectRecords;
+
+        return effectiveCanRead === false;
+      })
+      .map((op) => op.objectMetadataId);
+
+    if (invisibleObjectMetadataIds.length === 0) {
+      return;
+    }
+
+    const invisibleObjectMetadataIdSet = new Set(invisibleObjectMetadataIds);
+
+    await this.cleanupFieldPermissionsForObjects({
+      workspaceId,
+      roleId,
+      objectMetadataIds: invisibleObjectMetadataIdSet,
+    });
+
+    await this.cleanupRowLevelPermissionsForObjects({
+      workspaceId,
+      roleId,
+      objectMetadataIds: invisibleObjectMetadataIds,
+    });
+  }
+
+  private async cleanupFieldPermissionsForObjects({
+    workspaceId,
+    roleId,
+    objectMetadataIds,
+  }: {
+    workspaceId: string;
+    roleId: string;
+    objectMetadataIds: Set<string>;
+  }): Promise<void> {
+    const { flatRoleMaps } =
+      await this.workspaceManyOrAllFlatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
+        {
+          workspaceId,
+          flatMapsKeys: ['flatRoleMaps'],
+        },
+      );
+
+    const roleUniversalIdentifier =
+      flatRoleMaps.universalIdentifierById[roleId];
+
+    const { flatFieldPermissionMaps } =
+      (await this.workspaceCacheService.getOrRecompute(workspaceId, [
+        'flatFieldPermissionMaps',
+      ] as unknown as Parameters<
+        WorkspaceCacheService['getOrRecompute']
+      >[1])) as unknown as {
+        flatFieldPermissionMaps: {
+          byUniversalIdentifier: Record<
+            string,
+            FlatFieldPermission | undefined
+          >;
+        };
+      };
+
+    const fieldPermissionsToCleanup = Object.values(
+      flatFieldPermissionMaps.byUniversalIdentifier,
+    ).filter(
+      (fp): fp is FlatFieldPermission =>
+        isDefined(fp) &&
+        fp.roleUniversalIdentifier === roleUniversalIdentifier &&
+        objectMetadataIds.has(fp.objectMetadataId),
+    );
+
+    if (fieldPermissionsToCleanup.length === 0) {
+      return;
+    }
+
+    await this.fieldPermissionService.upsertFieldPermissions({
+      workspaceId,
+      input: {
+        roleId,
+        fieldPermissions: fieldPermissionsToCleanup.map((fp) => ({
+          objectMetadataId: fp.objectMetadataId,
+          fieldMetadataId: fp.fieldMetadataId,
+          canReadFieldValue: null,
+          canUpdateFieldValue: null,
+        })),
+      },
+    });
+  }
+
+  private async cleanupRowLevelPermissionsForObjects({
+    workspaceId,
+    roleId,
+    objectMetadataIds,
+  }: {
+    workspaceId: string;
+    roleId: string;
+    objectMetadataIds: string[];
+  }): Promise<void> {
+    for (const objectMetadataId of objectMetadataIds) {
+      const existingPredicates =
+        await this.rowLevelPermissionPredicateService.findByRoleAndObject(
+          workspaceId,
+          roleId,
+          objectMetadataId,
+        );
+
+      if (existingPredicates.length === 0) {
+        continue;
+      }
+
+      try {
+        await this.rowLevelPermissionPredicateService.upsertRowLevelPermissionPredicates(
+          {
+            workspaceId,
+            input: {
+              roleId,
+              objectMetadataId,
+              predicates: [],
+              predicateGroups: [],
+            },
+          },
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Failed to cleanup row level permissions for role ${roleId} on object ${objectMetadataId}: ${error}`,
+        );
+      }
+    }
   }
 }

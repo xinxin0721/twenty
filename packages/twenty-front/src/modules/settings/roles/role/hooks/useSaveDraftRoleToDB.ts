@@ -72,6 +72,17 @@ export const useSaveDraftRoleToDB = ({
 
   const dirtyFields = getDirtyFields(settingsDraftRole, settingsPersistedRole);
 
+  const invisibleObjectMetadataIds = new Set(
+    (settingsDraftRole.objectPermissions ?? [])
+      .filter((op) => {
+        const effectiveCanRead =
+          op.canReadObjectRecords ?? settingsDraftRole.canReadAllObjectRecords;
+
+        return effectiveCanRead === false;
+      })
+      .map((op) => op.objectMetadataId),
+  );
+
   const fieldPermissionsThatShouldntBeCreatedBecauseTheyAreUseless =
     settingsDraftRole.fieldPermissions?.filter((fieldPermissionToFilter) => {
       const fieldPermissionDoesntExistYetInPersistedFieldPermissions =
@@ -98,13 +109,16 @@ export const useSaveDraftRoleToDB = ({
         ),
     ) ?? [];
 
-  const fieldPermissionsToUpsert = onlyMeaningfulFieldPermissions.filter(
-    (dirtyFieldPermission) =>
+  const fieldPermissionsToUpsert = onlyMeaningfulFieldPermissions
+    .filter((dirtyFieldPermission) =>
       newFieldPermissionsFilter(
         dirtyFieldPermission,
         settingsPersistedRole?.fieldPermissions,
       ),
-  );
+    )
+    .filter(
+      (fp) => !invisibleObjectMetadataIds.has(fp.objectMetadataId),
+    );
 
   const { removeFieldPermissionInDraftRole } =
     useRemoveFieldPermissionInDraftRole();
@@ -291,6 +305,10 @@ export const useSaveDraftRoleToDB = ({
     for (const [objectMetadataId, objectPredicates] of Object.entries(
       predicatesByObject,
     )) {
+      if (invisibleObjectMetadataIds.has(objectMetadataId)) {
+        continue;
+      }
+
       const objectUsedGroupIds = new Set(
         objectPredicates
           .map((p) => p.rowLevelPermissionPredicateGroupId)
